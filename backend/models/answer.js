@@ -15,13 +15,19 @@ module.exports = (sequelize, DataTypes) => {
           key: 'id',
         },
       },
+      // 비회원 응답은 NULL
       userId: {
         type: DataTypes.INTEGER,
-        allowNull: false,
+        allowNull: true,
         references: {
           model: 'User',
           key: 'id',
         },
+      },
+      // 한 번의 제출을 묶는 ID. 비회원 응답자 수를 셀 때 사용 (회원은 userId로 센다)
+      submissionId: {
+        type: DataTypes.STRING(36),
+        allowNull: true,
       },
       subContent: {
         type: DataTypes.STRING(500),

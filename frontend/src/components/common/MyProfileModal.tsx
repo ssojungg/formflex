@@ -3,7 +3,7 @@ import { useState } from 'react';
 import profile from '../../assets/profile.svg';
 import close from '../../assets/closebtn.svg';
 import pencil from '../../assets/pencil.svg';
-import { getIdAPI, patchPasswordAPI } from '../../api/myprofile';
+import { getIdAPI, patchPasswordAPI, getServerMessage } from '../../api/myprofile';
 import { useAuthStore } from '../../store/AuthStore';
 import { getClient } from '../../queryClient';
 import { TextButton } from './Button';
@@ -19,6 +19,8 @@ function MyProfileModal({ isVisible, onClose }: MyProfileModalProps) {
   const queryClient = getClient;
   const [isInputOpen, setIsInputOpen] = useState<boolean>(false);
   const [password, setPassword] = useState<string>('');
+  // 서버가 지금 비밀번호로 본인 확인을 한다
+  const [currentPassword, setCurrentPassword] = useState<string>('');
 
   const {
     data: users,
@@ -33,8 +35,9 @@ function MyProfileModal({ isVisible, onClose }: MyProfileModalProps) {
     mutate: patchPasswordMutation,
     isSuccess: isPasswordSuccess,
     isError: isPasswordError,
+    error: passwordError,
   } = useMutation({
-    mutationFn: () => patchPasswordAPI(userId as number, password),
+    mutationFn: () => patchPasswordAPI(userId as number, password, currentPassword),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['userProfile'] });
     },
@@ -49,6 +52,7 @@ function MyProfileModal({ isVisible, onClose }: MyProfileModalProps) {
   };
 
   const handleSubmit = () => {
+    if (!password || !currentPassword) return;
     patchPasswordMutation();
   };
 
@@ -58,7 +62,7 @@ function MyProfileModal({ isVisible, onClose }: MyProfileModalProps) {
 
   return (
     <div className="fixed inset-0 z-10 flex items-center justify-center bg-black bg-opacity-20">
-      <div className="relative w-[25rem] h-80  flex flex-col items-center justify-center bg-white shadow-md rounded-[1.25rem]">
+      <div className="relative w-[25rem] min-h-[20rem] py-8 flex flex-col items-center justify-center bg-white shadow-md rounded-[1.25rem]">
         <div className="absolute right-2 top-2">
           <div className="flex items-center justify-center w-6 h-6 cursor-pointer" onClick={onClose}>
             <img src={close} alt="close" className="w-2 h-2" />
@@ -82,26 +86,46 @@ function MyProfileModal({ isVisible, onClose }: MyProfileModalProps) {
         </div>
 
         {isInputOpen && (
-          <div className="flex items-center justify-center gap-1 pt-[0.625rem]">
+          <div className="flex flex-col items-center gap-2 pt-[0.625rem]">
             <input
-              name="password"
+              name="currentPassword"
               type="password"
-              value={password}
-              onChange={handlePasswordChange}
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
               required
-              placeholder="new Password"
-              className="w-[12.5rem] h-8 text-base text-black focus:outline-none border border-gray border-solid rounded-[0.625rem] px-3"
+              placeholder="현재 비밀번호"
+              autoComplete="current-password"
+              className="w-[16.5rem] h-8 text-base text-black focus:outline-none border border-gray border-solid rounded-[0.625rem] px-3"
             />
-            <button
-              type="button"
-              onClick={handleSubmit}
-              className={`${
-                password ? 'bg-primary-500 cursor-pointer' : 'bg-lightGray cursor-not-allowed'
-              } text-white text-base leading-4 flex items-center justify-center rounded-[0.625rem] w-[3.75rem] h-8`}
-            >
-              변경
-            </button>
-            {isPasswordError && <Alert type="error" message="비밀번호 변경에 실패했습니다." buttonText="확인" />}
+            <div className="flex items-center justify-center gap-1">
+              <input
+                name="password"
+                type="password"
+                value={password}
+                onChange={handlePasswordChange}
+                required
+                placeholder="새 비밀번호"
+                autoComplete="new-password"
+                className="w-[12.5rem] h-8 text-base text-black focus:outline-none border border-gray border-solid rounded-[0.625rem] px-3"
+              />
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={!password || !currentPassword}
+                className={`${
+                  password && currentPassword ? 'bg-primary-500 cursor-pointer' : 'bg-lightGray cursor-not-allowed'
+                } text-white text-base leading-4 flex items-center justify-center rounded-[0.625rem] w-[3.75rem] h-8`}
+              >
+                변경
+              </button>
+            </div>
+            {isPasswordError && (
+              <Alert
+                type="error"
+                message={getServerMessage(passwordError) || '비밀번호 변경에 실패했습니다.'}
+                buttonText="확인"
+              />
+            )}
             {isPasswordSuccess && (
               <Alert
                 type="success"

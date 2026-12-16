@@ -1,13 +1,17 @@
 const { sequelize } = require('../models');
 const { Survey, Question, Choice } = require('../models');
+const { actingUserId } = require('../utils/auth');
+const { surveyImageError } = require('../utils/imageUrl');
+const { frontendBaseUrl, surveyResponseUrl } = require('../utils/surveyLink');
 
 const createSurveyWithQuestionsAndChoices = async (req, res) => {
   const t = await sequelize.transaction();
 
   try {
     const surveyData = req.body.survey ? JSON.parse(req.body.survey) : req.body;
+    // 설문 주인 = 로그인한 사람 (요청 본문의 userId 는 믿지 않는다)
+    const userId = actingUserId(req, surveyData.userId);
     const {
-      userId,
       title,
       description,
       open,
@@ -22,8 +26,16 @@ const createSurveyWithQuestionsAndChoices = async (req, res) => {
       reportEmail,
     } = surveyData;
 
+    // 사진 주소 확인: 사진을 글자로 바꾼 값(data URL)은 500자 칸을 넘어 DB 오류(500)가 났다 → 400 으로 알려 준다
+    const imageError = surveyImageError(mainImageUrl, questions);
+    if (imageError) {
+      await t.rollback();
+      return res.status(400).json({ message: imageError, code: 'BAD_IMAGE_URL' });
+    }
+
     // surveyUrl을 미리 정의
-    const surveyUrl = `https://www.formflex.site/surveys/placeholder`;
+    // 주소는 실제 화면 주소(FRONTEND_URL)로 만든다. 예전엔 열리지 않는 www.formflex.site 로 고정이었다 (utils/surveyLink.js)
+    const surveyUrl = `${frontendBaseUrl()}/surveys/placeholder`;
 
     const survey = await Survey.create(
       {
@@ -46,7 +58,7 @@ const createSurveyWithQuestionsAndChoices = async (req, res) => {
     );
 
     const surveyId = survey.id;
-    const updatedSurveyUrl = `https://www.formflex.site/responseform?id=${surveyId}`;
+    const updatedSurveyUrl = surveyResponseUrl(surveyId);
 
     await Survey.update(
       { url: updatedSurveyUrl },

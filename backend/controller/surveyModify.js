@@ -1,6 +1,8 @@
 const { performance } = require('perf_hooks');
 const { sequelize } = require('../models');
 const { Survey, Question, Choice, Answer } = require('../models');
+const { actingUserId } = require('../utils/auth');
+const { surveyImageError } = require('../utils/imageUrl');
 
 const ModifySurveyWithQuestionsAndChoices = async (req, res) => {
   const start = performance.now();
@@ -10,8 +12,9 @@ const ModifySurveyWithQuestionsAndChoices = async (req, res) => {
     const surveyId = req.params.id;
     console.log('Request body:', req.body);
     const surveyData = JSON.parse(req.body.survey);
+    // 수정하는 사람 = 로그인한 사람 (요청 본문의 userId 는 믿지 않는다)
+    const userId = actingUserId(req, surveyData.userId);
     const {
-      userId,
       title,
       description,
       open,
@@ -22,6 +25,12 @@ const ModifySurveyWithQuestionsAndChoices = async (req, res) => {
       deadline,
       questions,
     } = surveyData;
+
+    // 사진 주소 확인 (설문 만들기와 같은 규칙)
+    const imageError = surveyImageError(mainImageUrl, questions);
+    if (imageError) {
+      return res.status(400).json({ message: imageError, code: 'BAD_IMAGE_URL' });
+    }
 
     console.log('Request body:', req.body); // 요청 본문 로그 찍기
 

@@ -2,10 +2,27 @@ const chromium = require('@sparticuz/chromium'); //chrome 오픈소스 브라우
 const puppeteer = require('puppeteer-core'); //브라우저를 코드로 조종하는 도구 
 const nodemailer = require('nodemailer');
 const { Survey, User } = require('../models');
+const { COOKIE_NAME, signReportToken } = require('../utils/auth');
 
 const FRONTEND_URL = process.env.FRONTEND_URL;
 
-const generatePdfWithPuppeteer = async (surveyId, owner) => {
+// 단계별 소요 시간(ms)을 재서 한 줄 로그로 남긴다. CloudWatch Logs Insights에서 [PDF_TIMING] 으로 집계.
+const createTimer = () => {
+  const start = Date.now();
+  let last = start;
+  const phases = {};
+  return {
+    lap(name) {
+      const now = Date.now();
+      phases[name] = now - last;
+      last = now;
+    },
+    total: () => Date.now() - start,
+    phases,
+  };
+};
+
+const generatePdfWithPuppeteer = async (surveyId, owner, timer = createTimer()) => {
   let browser = null;
   try {
     const executablePath = await chromium.executablePath();
@@ -20,19 +37,33 @@ const generatePdfWithPuppeteer = async (surveyId, owner) => {
       headless: chromium.headless,
       ignoreHTTPSErrors: true,
     });
+    timer.lap('launch');
 
     const page = await browser.newPage();
 
-    // 1. 인증 없는 페이지로 먼저 이동해서 sessionStorage 원본 도메인 확보
-    await page.goto(`${FRONTEND_URL}/login`, {
-      waitUntil: 'networkidle2',
-      timeout: 20000,
-    });
+    // 0. 결과 API(/results, /list)는 설문 주인만 부를 수 있다 → 주인 이름으로 5분짜리 로그인 쿠키를 넣는다.
+    //    서버 안에서 만들어 이 브라우저에만 넣고 버린다. 화면은 같은 주소(/api)로 API 를 부르니 이 쿠키가 붙는다.
+    const reportCookie = {
+      name: COOKIE_NAME,
+      value: signReportToken(owner.id),
+      domain: new URL(FRONTEND_URL).hostname,
+      path: '/',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'Lax',
+    };
+    if (typeof browser.setCookie === 'function') await browser.setCookie(reportCookie);
+    else await page.setCookie(reportCookie);
 
-    // 2. zustand persist 형식으로 sessionStorage에 auth 주입 (ProtectedRoute 우회)
-    await page.evaluate(
+    // 1. 결과 페이지가 뜨기 전에 sessionStorage에 auth 주입 (zustand persist 형식, ProtectedRoute 통과용)
+    //    예전에는 로그인 페이지를 한 번 열어 도메인을 확보했지만, 문서 생성 시점에 주입하면 그 왕복이 필요 없다.
+    await page.evaluateOnNewDocument(
       (authState) => {
-        sessionStorage.setItem('auth', JSON.stringify({ state: authState, version: 0 }));
+        try {
+          sessionStorage.setItem('auth', JSON.stringify({ state: authState, version: 0 }));
+        } catch {
+          // about:blank 등 sessionStorage가 없는 문서
+        }
       },
       {
         userId: owner.id,
@@ -42,22 +73,35 @@ const generatePdfWithPuppeteer = async (surveyId, owner) => {
       },
     );
 
-    // 3. 분석 결과 페이지로 이동
+    // 2. 분석 결과 페이지로 이동
     await page.goto(`${FRONTEND_URL}/result?id=${surveyId}`, {
-      waitUntil: 'networkidle0',
-      timeout: 30000,
+      waitUntil: 'domcontentloaded',
+      timeout: 20000,
     });
+    timer.lap('resultPage');
 
-    // 4. ApexCharts 렌더링 대기 (주관식만 있으면 타임아웃 후 계속 진행)
-    try {
-      await page.waitForSelector('.apexcharts-canvas', { timeout: 12000 });
-    } catch {
-      // 차트 없는 설문(주관식 전용)이면 데이터 로딩만 기다림
-      await new Promise((r) => setTimeout(r, 3000));
+    // 3. 결과 페이지가 API 응답을 받아 화면을 다 그리면 data-report-ready 를 단다. 그 신호만 기다린다.
+    //    (예전: 결과 페이지에 거의 없는 .apexcharts-canvas 를 12초 기다린 뒤 3초+2초 고정 대기 → 매번 17초 낭비)
+    timer.phases.ready = await page
+      .waitForSelector('[data-report-ready="true"]', { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    timer.lap('dataReady');
+    // 신호가 안 오면(로그인 풀림, API 실패, 응답 0건 등) 빈 화면을 PDF로 보내지 않고 실패시킨다.
+    // 비동기 모드에선 SQS가 다시 시도하고, 3번 실패하면 DLQ로 옮겨 사람이 볼 수 있게 남긴다.
+    if (!timer.phases.ready) {
+      throw new Error(`결과 페이지 준비 신호(data-report-ready)를 15초 안에 받지 못했습니다: surveyId=${surveyId}`);
     }
 
-    // 5. 차트 애니메이션 완료 대기
-    await new Promise((r) => setTimeout(r, 2000));
+    // 4. 이미지·폰트 로딩 마무리
+    await page.waitForNetworkIdle({ idleTime: 300, timeout: 5000 }).catch(() => {});
+    await page.evaluate(() => document.fonts.ready);
+    timer.lap('assetsIdle');
+
+    // 5. 응답이 이틀 이상 쌓여 추이 차트가 있을 때만 애니메이션이 끝날 때까지 짧게 기다린다
+    timer.phases.chartFound = !!(await page.$('.apexcharts-canvas'));
+    if (timer.phases.chartFound) await new Promise((r) => setTimeout(r, 800));
+    timer.lap('chartSettle');
 
     // 6. PDF 변환 (A4, 배경색 포함)
     const pdfBuffer = await page.pdf({
@@ -65,10 +109,12 @@ const generatePdfWithPuppeteer = async (surveyId, owner) => {
       printBackground: true,
       margin: { top: '10mm', bottom: '10mm', left: '10mm', right: '10mm' },
     });
+    timer.lap('pdfRender');
 
     return pdfBuffer;
   } finally {
     if (browser) await browser.close();
+    timer.lap('browserClose');
   }
 };
 
@@ -81,7 +127,10 @@ const sendPdfReportEmail = async (surveyId, toEmail) => {
   });
   if (!owner) throw new Error('설문 소유자를 찾을 수 없습니다.');
 
-  const pdfBuffer = await generatePdfWithPuppeteer(surveyId, owner);
+  const timer = createTimer();
+  const pdfBuffer = await generatePdfWithPuppeteer(surveyId, owner, timer);
+  const logTiming = () =>
+    console.log(`[PDF_TIMING] ${JSON.stringify({ surveyId: Number(surveyId), ...timer.phases, total: timer.total(), pdfBytes: pdfBuffer.length })}`);
 
   const transporter = nodemailer.createTransport({
     service: 'gmail',
@@ -151,6 +200,8 @@ const sendPdfReportEmail = async (surveyId, toEmail) => {
       },
     ],
   });
+  timer.lap('sendMail');
+  logTiming();
 };
 
 module.exports = { sendPdfReportEmail };

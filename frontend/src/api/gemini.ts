@@ -1,4 +1,4 @@
-const BASE_URL = import.meta.env.VITE_BASE_URL;
+import { API_BASE } from '../queryClient';
 
 export interface GeminiChoicesResult {
   title: string;
@@ -6,7 +6,7 @@ export interface GeminiChoicesResult {
 }
 
 export const generateChoicesAPI = async (prompt: string): Promise<GeminiChoicesResult> => {
-  const res = await fetch(`${BASE_URL}/surveys/gemini/choices`, {
+  const res = await fetch(`${API_BASE}/surveys/gemini/choices`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ prompt }),

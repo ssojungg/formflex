@@ -10,6 +10,7 @@ interface AuthStoreProps {
   setLoginStatus: (status: boolean) => void;
   setUserName: (name: string) => void;
   setUserEmail: (email: string) => void;
+  clearAuth: () => void;
 }
 
 export const useAuthStore = create<AuthStoreProps>()(
@@ -23,6 +24,7 @@ export const useAuthStore = create<AuthStoreProps>()(
       setLoginStatus: (status: boolean) => set({ isLoggedIn: status }),
       setUserName: (userName: string) => set({ userName }),
       setUserEmail: (userEmail: string) => set({ userEmail }),
+      clearAuth: () => set({ userId: null, isLoggedIn: false, userName: '', userEmail: '' }),
     }),
     {
       name: 'auth',

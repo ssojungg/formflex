@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useNavbarStore } from '../../store/NavbarStore';
 import { useAuthStore } from '../../store/AuthStore';
+import { logoutAPI } from '../../api/login';
 import { useResponsive } from '../../hooks/useResponsive';
 import { usePWA } from '../../hooks/usePWA';
 import logo from '../../assets/logo.svg';
@@ -98,7 +99,7 @@ interface ResponsiveSidebarProps {
 }
 
 export function ResponsiveSidebar({ children }: ResponsiveSidebarProps) {
-  const { setUserId, setLoginStatus, userName, userEmail } = useAuthStore();
+  const { clearAuth, userName, userEmail } = useAuthStore();
   const { activeItem, handleItem, isMobileSidebarOpen, setMobileSidebarOpen } = useNavbarStore();
   const { isMobile, isTablet } = useResponsive();
   const { isInstallable, installApp, isUpdateAvailable, updateApp } = usePWA();
@@ -137,8 +138,8 @@ export function ResponsiveSidebar({ children }: ResponsiveSidebarProps) {
   };
 
   const handleLogout = () => {
-    setUserId(null);
-    setLoginStatus(false);
+    logoutAPI().catch(() => {}); // 서버의 로그인 쿠키 지우기. 실패해도 화면 로그아웃은 진행
+    clearAuth();
     navigate('/', { replace: true });
   };
 

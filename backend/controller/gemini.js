@@ -2,7 +2,8 @@ const { GoogleGenerativeAI } = require('@google/generative-ai');
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
-// 무료 티어: 1,000 req/day, 15 RPM. 구글이 이 모델을 중단하면 에러 메시지에 적힌
+// 무료 티어: 프로젝트·모델당 분당 15회 (2026-12-08 429 응답의 quotaValue 로 확인). 넘으면 Gemini가 429를 주고
+// 아래 핸들러가 "잠시 후 다시 시도" 로 돌려준다. 구글이 이 모델을 중단하면 에러 메시지에 적힌
 // 대체 모델("Please update your code to use models/X")로 자동 전환해서 계속 쓴다.
 let currentModelName = 'gemini-3.5-flash-lite';
 
@@ -21,30 +22,12 @@ const generateContent = async (prompt, depth = 0) => {
   }
 };
 
-// 일일 요청 횟수 제한 (무료 수준 유지)
-const MAX_DAILY_REQUESTS = 50;
-let dailyCount = 0;
-let lastResetDate = new Date().toDateString();
-
-const checkRateLimit = () => {
-  const today = new Date().toDateString();
-  if (today !== lastResetDate) {
-    dailyCount = 0;
-    lastResetDate = today;
-  }
-  if (dailyCount >= MAX_DAILY_REQUESTS) {
-    return false;
-  }
-  dailyCount++;
-  return true;
-};
+// (삭제) 예전엔 "하루 50회" 제한을 Lambda 인스턴스 메모리 변수로 셌다. 인스턴스마다 따로 세고, 사용자를 구분하지 않고,
+// Gemini가 거절한 요청까지 세서 부하 테스트에서 인스턴스 2개가 약 100회를 채우자 모든 사용자가 하루 종일 막혔다 (#85 부하 테스트).
+// 지금은 Gemini 쪽 한도(무료 등급 분당 15회)만 쓴다. 사용자별 한도가 필요해지면 인스턴스가 공유하는 저장소(DB/Redis)로 센다.
 
 // 선택지 생성
 const generateChoices = async (req, res) => {
-  if (!checkRateLimit()) {
-    return res.status(429).json({ message: '오늘 AI 사용 한도를 초과했습니다. 내일 다시 시도해주세요.' });
-  }
-
   try {
     const { prompt } = req.body;
     if (typeof prompt !== 'string' || !prompt.trim()) {
@@ -90,10 +73,6 @@ const generateChoices = async (req, res) => {
 
 // 자유 프롬프트
 const generateSummary = async (req, res) => {
-  if (!checkRateLimit()) {
-    return res.status(429).json({ message: '오늘 AI 사용 한도를 초과했습니다. 내일 다시 시도해주세요.' });
-  }
-
   try {
     const { prompt } = req.body;
     if (typeof prompt !== 'string' || !prompt.trim()) {

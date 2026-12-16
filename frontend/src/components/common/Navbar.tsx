@@ -7,6 +7,7 @@ import myresponses from '../../assets/navRes.svg';
 import profile from '../../assets/profile.svg';
 import logout from '../../assets/logout.svg';
 import { useAuthStore } from '../../store/AuthStore';
+import { logoutAPI } from '../../api/login';
 import MyProfileModal from './MyProfileModal';
 import logo from '../../assets/logo.svg';
 
@@ -28,7 +29,7 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 function Navbar({ children }: NavbarProps) {
-  const { setUserId, setLoginStatus } = useAuthStore();
+  const { clearAuth } = useAuthStore();
   const { activeItem, handleItem } = useNavbarStore();
   const navigate = useNavigate();
   const location = useLocation();
@@ -53,8 +54,8 @@ function Navbar({ children }: NavbarProps) {
   };
 
   const handleLogout = () => {
-    setUserId(null);
-    setLoginStatus(false);
+    logoutAPI().catch(() => {}); // 서버의 로그인 쿠키 지우기. 실패해도 화면 로그아웃은 진행
+    clearAuth();
     navigate('/', { replace: true });
   };
 
