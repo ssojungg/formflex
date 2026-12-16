@@ -1,10 +1,12 @@
 const { sequelize } = require('../models');
 const { Survey, Question, Choice } = require('../models');
+const { actingUserId } = require('../utils/auth');
 
 const deleteSurveyAndRelatedData = async (req, res) => {
   try {
     const surveyId = req.params.id;
-    const { userId } = req.body;
+    // 지우는 사람 = 로그인한 사람 (요청 본문의 userId 는 믿지 않는다)
+    const userId = actingUserId(req, req.body.userId);
 
     // 설문 조회
     const survey = await Survey.findByPk(surveyId);

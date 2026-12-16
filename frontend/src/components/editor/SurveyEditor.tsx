@@ -8,6 +8,7 @@ import { createSurveyAPI } from '../../api/survey';
 import { responseformAPI } from '../../api/responseform';
 import { EditableSurvey } from '../../types/editableSurvey';
 import { generateChoicesAPI, GeminiChoicesResult } from '../../api/gemini';
+import { uploadImage, imageUploadErrorMessage } from '../../api/images';
 
 // ==================== ICONS ====================
 function PlusIcon() {
@@ -794,6 +795,7 @@ function SurveyEditor() {
   const [selectedFont, setSelectedFont] = useState('Pretendard');
   const [cardShape, setCardShape] = useState('rounded');
   const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [isCoverUploading, setIsCoverUploading] = useState(false);
   const [selectedQuestionId, setSelectedQuestionId] = useState<string | null>(null);
   const [isPublic, setIsPublic] = useState(existingSurvey?.isPublic ?? true);
   const [hashtags, setHashtags] = useState<string[]>(existingSurvey?.hashtags || []);
@@ -982,12 +984,19 @@ function SurveyEditor() {
     );
   }, []);
 
-  const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // 커버 사진: S3 에 올리고 짧은 주소(/api/images/…)만 설문에 저장한다.
+  // (예전엔 사진을 글자(data URL)로 바꿔 넣어서 500자 칸을 넘었고, 설문 저장이 500 에러로 실패했다)
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (ev) => setCoverImage(ev.target?.result as string);
-      reader.readAsDataURL(file);
+    e.target.value = ''; // 같은 사진을 다시 골라도 바뀐 것으로 알도록
+    if (!file || isCoverUploading) return;
+    setIsCoverUploading(true);
+    try {
+      setCoverImage(await uploadImage(file));
+    } catch (error) {
+      alert(imageUploadErrorMessage(error));
+    } finally {
+      setIsCoverUploading(false);
     }
   };
 
@@ -1064,6 +1073,10 @@ function SurveyEditor() {
   // Zustand 스토어에만 저장함. 백엔드 api 를 아무도 호출하지 않는 문제점 발생
   const handlePublish = async () => {
     if (isPublishing) return;
+    if (isCoverUploading) {
+      alert('커버 사진을 올리는 중이에요. 잠시 뒤 다시 눌러 주세요.');
+      return;
+    }
 
     // 배포 전 유효성 검사 — API 호출 전에 모두 통과해야 함
     if (!title || !title.trim()) {
@@ -1461,6 +1474,11 @@ function SurveyEditor() {
                     <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-white/90 border border-secondary-200 text-[13px] font-medium text-secondary-600 shadow-sm opacity-90 group-hover:opacity-100 transition-opacity">
                       <ImageIcon /> 커버 이미지 추가
                     </span>
+                  </div>
+                )}
+                {isCoverUploading && (
+                  <div className="absolute inset-0 bg-white/70 flex items-center justify-center" role="status">
+                    <span className="text-sm font-medium text-secondary-600">사진 올리는 중...</span>
                   </div>
                 )}
               </div>

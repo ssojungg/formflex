@@ -4,7 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useMutation } from '@tanstack/react-query';
 import useInfiniteList from '../hooks/useInfiniteList';
 import { useAuthStore } from '../store/AuthStore';
-import { getIdAPI, patchProfileAPI } from '../api/myprofile';
+import { logoutAPI } from '../api/login';
+import { getIdAPI, patchProfileAPI, getServerMessage } from '../api/myprofile';
+import type { ProfileUpdate } from '../api/myprofile';
 import noImage from '../assets/noImage.png';
 import CoverArt from '../components/common/CoverArt';
 
@@ -77,7 +79,7 @@ function surveyIsActive(deadline: string, open?: boolean): boolean {
 
 function MyPage() {
   const navigate = useNavigate();
-  const { userId, setUserId, setLoginStatus, userName, userEmail, setUserName } = useAuthStore();
+  const { userId, clearAuth, userName, userEmail, setUserName } = useAuthStore();
   const [activeTab, setActiveTab] = useState<Tab>('created');
 
   // Profile edit modal state
@@ -85,6 +87,8 @@ function MyPage() {
   const [editName, setEditName] = useState('');
   const [editPassword, setEditPassword] = useState('');
   const [editPasswordConfirm, setEditPasswordConfirm] = useState('');
+  // 서버가 지금 비밀번호로 본인 확인을 한다 (이름만 바꿀 때도 필요)
+  const [editCurrentPassword, setEditCurrentPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [editError, setEditError] = useState('');
   const [editSuccess, setEditSuccess] = useState(false);
@@ -121,7 +125,7 @@ function MyPage() {
   }, [userName, userEmail]);
 
   const patchMutation = useMutation({
-    mutationFn: (updates: { name?: string; password?: string }) =>
+    mutationFn: (updates: ProfileUpdate) =>
       patchProfileAPI(userId as number, updates),
     onSuccess: (_data, variables) => {
       if (variables.name) { setProfileName(variables.name); setUserName(variables.name); }
@@ -129,13 +133,15 @@ function MyPage() {
       setEditError('');
       setTimeout(() => { setShowEditModal(false); setEditSuccess(false); }, 1200);
     },
-    onError: () => setEditError('저장에 실패했습니다. 다시 시도해주세요.'),
+    // 서버 안내 문구가 있으면 그대로 보여 준다 (예: "현재 비밀번호가 틀렸습니다.")
+    onError: (error) => setEditError(getServerMessage(error) || '저장에 실패했습니다. 다시 시도해주세요.'),
   });
 
   const handleOpenEdit = () => {
     setEditName(profileName);
     setEditPassword('');
     setEditPasswordConfirm('');
+    setEditCurrentPassword('');
     setEditError('');
     setEditSuccess(false);
     setShowEditModal(true);
@@ -161,12 +167,16 @@ function MyPage() {
       setEditError('변경된 내용이 없습니다.');
       return;
     }
-    patchMutation.mutate(updates);
+    if (!editCurrentPassword) {
+      setEditError('현재 비밀번호를 입력해주세요.');
+      return;
+    }
+    patchMutation.mutate({ ...updates, currentPassword: editCurrentPassword });
   };
 
   const handleLogout = () => {
-    setUserId(null);
-    setLoginStatus(false);
+    logoutAPI().catch(() => {}); // 서버의 로그인 쿠키 지우기. 실패해도 화면 로그아웃은 진행
+    clearAuth();
     navigate('/', { replace: true });
   };
 
@@ -531,6 +541,7 @@ function MyPage() {
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
                         placeholder="새 비밀번호 (6자 이상)"
+                        autoComplete="new-password"
                         className="w-full px-4 py-2.5 pr-10 border border-border rounded-lg focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-sm"
                       />
                       <button
@@ -551,10 +562,26 @@ function MyPage() {
                         value={editPasswordConfirm}
                         onChange={(e) => setEditPasswordConfirm(e.target.value)}
                         placeholder="비밀번호를 다시 입력하세요"
+                        autoComplete="new-password"
                         className="w-full px-4 py-2.5 border border-border rounded-lg focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-sm"
                       />
                     </div>
                   )}
+
+                  <div>
+                    <label htmlFor="current-password" className="block text-sm font-medium text-text-secondary mb-1.5">
+                      현재 비밀번호 <span className="text-text-tertiary font-normal">(저장하려면 입력)</span>
+                    </label>
+                    <input
+                      id="current-password"
+                      type={showPassword ? 'text' : 'password'}
+                      value={editCurrentPassword}
+                      onChange={(e) => setEditCurrentPassword(e.target.value)}
+                      placeholder="지금 쓰는 비밀번호"
+                      autoComplete="current-password"
+                      className="w-full px-4 py-2.5 border border-border rounded-lg focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-sm"
+                    />
+                  </div>
                 </div>
 
                 {/* Error / Success */}

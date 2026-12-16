@@ -8,7 +8,8 @@ const RouteChangeTracker = () => {
   const [initialized, setInitialized] = useState<boolean>(false);
 
   useEffect(() => {
-    if (import.meta.env.PROD) {
+    // GA ID가 없는 빌드(부하 테스트용 프리뷰 등)에서 initialize 가 throw 해 앱 전체가 죽는 것을 막는다.
+    if (import.meta.env.PROD && import.meta.env.VITE_APP_GOOGLE_ANALYTICS) {
       ReactGA.initialize(import.meta.env.VITE_APP_GOOGLE_ANALYTICS);
       setInitialized(true);
     }

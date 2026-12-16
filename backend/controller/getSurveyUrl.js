@@ -1,4 +1,5 @@
 const { Survey } = require('../models');
+const { surveyResponseUrl } = require('../utils/surveyLink');
 
 const getUrl = async (req, res) => {
   try {
@@ -8,7 +9,8 @@ const getUrl = async (req, res) => {
     if (!survey) {
       return res.status(404).json({ message: '설문이 존재하지 않습니다.' });
     } else {
-      return res.json({ url: survey.url });
+      // DB 에 남은 예전 주소(formflex.site) 대신 지금 화면 주소로 만든다 (utils/surveyLink.js)
+      return res.json({ url: surveyResponseUrl(survey.id) });
     }
   } catch (error) {
     console.error(error);

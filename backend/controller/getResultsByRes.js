@@ -1,4 +1,5 @@
 const { User, Choice, Answer, Question, Survey } = require('../models');
+const { respondentKeyOf } = require('../utils/respondent');
 
 const getResultsByResponses = async (req, res) => {
   try {
@@ -9,6 +10,10 @@ const getResultsByResponses = async (req, res) => {
     }
     const questions = await Question.findAll({
       where: { surveyId: surveyId },
+      // 열(Q1, Q2…) 순서 = 설문 문항 순서. ORDER BY 가 없으면 Postgres 실행 계획에 따라 섞여 나온다
+      // (응답 일괄 저장 후 QA 에서 드롭다운이 Q1 으로 나온 것을 발견). /results·설문 상세와 같은 기준을 쓰고,
+      // 응답은 id 순으로 읽어서 응답자 행도 제출 순서대로 나오게 한다.
+      order: [['orderIndex', 'ASC'], ['id', 'ASC'], [Answer, 'id', 'ASC']],
       include: [
         {
           model: Choice,
@@ -46,9 +51,10 @@ const getResultsByResponses = async (req, res) => {
           return map;
         }, {});
 
-        // 사용자 답변 배열 초기화
-        if (!userAnswersMap[answer.userId]) {
-          userAnswersMap[answer.userId] = {
+        // 사용자 답변 배열 초기화 (비회원은 userId가 없으므로 제출 단위로 묶는다)
+        const key = respondentKeyOf(answer);
+        if (!userAnswersMap[key]) {
+          userAnswersMap[key] = {
             userId: answer.userId,
             createdAt: answer.createdAt.toISOString(),
             responses: new Array(questions.length).fill(''),
@@ -62,13 +68,13 @@ const getResultsByResponses = async (req, res) => {
           // responses[questionIndex]가 배열인지 확인하고, 답변 추가
           if (
             !Array.isArray(
-              userAnswersMap[answer.userId].responses[questionIndex],
+              userAnswersMap[key].responses[questionIndex],
             )
           ) {
-            userAnswersMap[answer.userId].responses[questionIndex] = [];
+            userAnswersMap[key].responses[questionIndex] = [];
           }
           const response = answer.subContent || choiceMap[answer.objContent];
-          userAnswersMap[answer.userId].responses[questionIndex].push(response);
+          userAnswersMap[key].responses[questionIndex].push(response);
         }
       });
     });

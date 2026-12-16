@@ -1,6 +1,11 @@
 node_modules
 .env.test
+.env.loadtest
 pqdata
 .DS_Store
 data
 .env
+loadtest/.seed/
+loadtest/results/*.json
+loadtest/results/*.log
+.serverless/

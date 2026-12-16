@@ -1,4 +1,5 @@
 const { performance } = require('perf_hooks');
+const { respondentKeySql } = require('../utils/respondent');
 const { literal, col } = require('sequelize');
 const { Survey, User, Answer, Question } = require('../models');
 const { surveyTitleSearch } = require('./surveyTitleSearch');
@@ -62,7 +63,7 @@ const surveyAnswered = async (req, res) => {
 
       // N+1 제거: 참여자 수 한번에 조회
       const answerCounts = await Answer.findAll({
-        attributes: [[literal('COUNT(DISTINCT "Answer"."userId")'), 'count']],
+        attributes: [[literal(`COUNT(DISTINCT ${respondentKeySql()})`), 'count']],
         include: [
           {
             model: Question,
@@ -176,7 +177,7 @@ const surveyAnswered = async (req, res) => {
 
       //N+1 제거: 참여자 수 한번에
       const answerCounts = await Answer.findAll({
-        attributes: [[literal('COUNT(DISTINCT "Answer"."userId")'), 'count']],
+        attributes: [[literal(`COUNT(DISTINCT ${respondentKeySql()})`), 'count']],
         include: [
           {
             model: Question,

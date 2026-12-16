@@ -725,6 +725,8 @@ function ResultPage() {
 
         {hasData && !isLoading && (
           <>
+            {/* PDF 리포트 워커(Puppeteer)가 "데이터를 다 받아 그렸다"를 알 수 있는 신호 */}
+            <span data-report-ready="true" hidden />
             {/* Print-only header */}
             <div className="hidden print:block px-6 py-4 mb-2">
               <h1 className="text-xl font-bold text-secondary-900">{questionData?.title || '설문 분석 결과'}</h1>
@@ -1020,7 +1022,7 @@ function ResultPage() {
                         </thead>
                         <tbody className="divide-y divide-secondary-100">
                           {answerData?.list?.rows?.map((row, i) => (
-                            <tr key={row.userId} className="hover:bg-secondary-50 transition-colors">
+                            <tr key={`${row.userId ?? "guest"}-${i}`} className="hover:bg-secondary-50 transition-colors">
                               <td className="px-4 py-3 text-secondary-400 text-xs tabular-nums">{i + 1}</td>
                               <td className="px-4 py-3 text-secondary-500 text-xs whitespace-nowrap">{formatDate(row.createdAt)}</td>
                               {cellsOf(row).map((cell, j) => {

@@ -19,7 +19,6 @@
     "@types/node": "^20.10.6",
     "@types/react-icons": "^3.0.0",
     "apexcharts": "^3.45.1",
-    "aws-sdk": "^2.1539.0",
     "axios": "^1.15.2",
     "framer-motion": "^11.18.2",
     "html2canvas": "^1.4.1",

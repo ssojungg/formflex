@@ -1,6 +1,7 @@
 const nodemailer = require('nodemailer');
 const path = require('path');
 const { Survey } = require('../models');
+const { surveyResponseUrl } = require('../utils/surveyLink');
 
 // 이메일 전송 함수
 const sendMail = (transporter, options) => {
@@ -22,6 +23,10 @@ const sendSurveyEmailWithSurveyId = async (surveyId, emails) => {
     if (!survey) {
       throw new Error('설문조사를 찾을 수 없습니다');
     }
+
+    // 메일 속 링크는 보낼 때마다 실제 화면 주소(FRONTEND_URL)로 만든다.
+    // DB 의 url 칸에는 예전 설문이면 열리지 않는 formflex.site 주소가 남아 있어서 쓰지 않는다 (utils/surveyLink.js)
+    const link = surveyResponseUrl(survey.id);
 
     // 이미지 경로 설정 (압축 과정 제거)
     const imagePath = path.join(
@@ -82,7 +87,7 @@ const sendSurveyEmailWithSurveyId = async (surveyId, emails) => {
                       <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:28px;">
                         <tr>
                           <td align="center">
-                            <a href="${survey.url}" style="display:inline-block;background:linear-gradient(135deg,#918DCA,#A3C9F0);color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:15px 48px;border-radius:50px;letter-spacing:0.2px;">
+                            <a href="${link}" style="display:inline-block;background:linear-gradient(135deg,#918DCA,#A3C9F0);color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;padding:15px 48px;border-radius:50px;letter-spacing:0.2px;">
                               설문 참여하기
                             </a>
                           </td>
@@ -91,7 +96,7 @@ const sendSurveyEmailWithSurveyId = async (surveyId, emails) => {
 
                       <p style="margin:28px 0 0;font-size:12px;color:#bbb;text-align:center;line-height:1.6;">
                         버튼이 작동하지 않으면 아래 링크를 복사해 브라우저에 붙여넣으세요.<br>
-                        <a href="${survey.url}" style="color:#918DCA;word-break:break-all;">${survey.url}</a>
+                        <a href="${link}" style="color:#918DCA;word-break:break-all;">${link}</a>
                       </p>
                     </td>
                   </tr>
@@ -123,8 +128,8 @@ const sendSurveyEmailWithSurveyId = async (surveyId, emails) => {
     // 모든 이메일 전송
     await Promise.all(emailPromises);
 
-    console.log('All emails sent');
-    return { message: '이메일 발송 요청 완료' };
+    console.log(`[SHARE] survey=${survey.id} 메일 ${emails.length}통 링크=${link}`);
+    return { message: '이메일 발송 요청 완료', link };
   } catch (error) {
     console.error(error);
     throw error;

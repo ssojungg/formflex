@@ -366,8 +366,8 @@ function SurveyDashboard() {
     fetchNextPage,
     handleSearchChange,
     handleSortChange,
+    isSearching,
     searchTerm,
-    setSearchTerm,
   } = useInfiniteList('allForm');
 
   // IntersectionObserver for infinite scroll
@@ -476,14 +476,21 @@ function SurveyDashboard() {
               type="text"
               placeholder="설문 검색..."
               value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                handleSearchChange(e.target.value);
-              }}
-              className="w-full h-10 pl-9 pr-4 rounded-xl text-sm bg-white border border-secondary-200
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="w-full h-10 pl-9 pr-9 rounded-xl text-sm bg-white border border-secondary-200
                          text-secondary-900 placeholder-secondary-400
                          focus:outline-none focus:ring-4 focus:ring-primary-500/10 focus:border-primary-500 transition-colors"
             />
+            {/* 검색 중: 목록은 그대로 두고 입력칸 오른쪽에만 작게 표시 */}
+            {isSearching && (
+              <div
+                className="absolute inset-y-0 right-3 flex items-center pointer-events-none"
+                role="status"
+                aria-label="검색 중"
+              >
+                <span className="h-4 w-4 rounded-full border-2 border-secondary-200 border-t-primary-500 animate-spin" />
+              </div>
+            )}
           </div>
 
           {/* Sort */}
@@ -607,7 +614,7 @@ function SurveyDashboard() {
 
         {/* ── Count ── */}
         <p className="text-[13px] text-secondary-500 mb-3">
-          {isPending ? '불러오는 중...' : `${surveys.length}개의 설문`}
+          {isPending ? '불러오는 중...' : isSearching ? '검색 중...' : `${surveys.length}개의 설문`}
         </p>
 
         {/* ── Loading Skeleton ── */}

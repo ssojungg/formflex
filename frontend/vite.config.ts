@@ -5,6 +5,11 @@ import tsconfigPaths from 'vite-tsconfig-paths';
 import svgrPlugin from 'vite-plugin-svgr';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const apiProxy = {
+  target: process.env.API_PROXY_TARGET || 'http://localhost:8000',
+  changeOrigin: true,
+};
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
@@ -107,9 +112,15 @@ export default defineConfig({
       },
     }),
   ],
+  // 화면은 항상 /api 로 부른다 → 여기서 실제 API 로 넘긴다 (배포에서는 vercel.json 이 같은 일을 함).
+  // API_PROXY_TARGET 예: https://xxxx.execute-api.ap-northeast-2.amazonaws.com (/api 앞까지). 기본값은 로컬 Express(8000).
   server: {
     port: 3001,
     host: true,
+    proxy: { '/api': apiProxy },
+  },
+  preview: {
+    proxy: { '/api': apiProxy },
   },
   define: {
     ...(process.env.NODE_ENV === 'development' ? { global: 'window' } : {}),
