@@ -207,3 +207,21 @@ jobs:
             --function-name formflex-prod \
             --name prod \
             --function-version $VERSION
+
+      # SQS(formflex-prod-pdf-report) 트리거 워커: API 와 같은 코드 묶음·같은 Chromium Layer 를 쓴다.
+      # 큐·DLQ·워커 함수·역할·환경변수는 2026-12-16 콘솔/CLI로 만들었고, 여기서는 코드와 Layer 만 맞춘다.
+      - name: PDF 워커 람다 배포
+        run: |
+          aws lambda update-function-code \
+            --function-name formflex-prod-pdf-worker \
+            --s3-bucket ${{ secrets.AWS_BUCKET }} \
+            --s3-key deploy/lambda.zip \
+            --architectures x86_64
+          aws lambda wait function-updated \
+            --function-name formflex-prod-pdf-worker
+          aws lambda update-function-configuration \
+            --function-name formflex-prod-pdf-worker \
+            --handler worker/pdfReport.handler \
+            --layers ${{ env.LAYER_ARN }}
+          aws lambda wait function-updated \
+            --function-name formflex-prod-pdf-worker
