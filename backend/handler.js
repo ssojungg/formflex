@@ -55,6 +55,13 @@ const ALLOWED_ORIGINS = (process.env.CORS_ORIGINS || 'https://formflex-liard.ver
   .map((origin) => origin.trim())
   .filter(Boolean);
 
+// dev Lambda(formflex-dev)는 PR 미리보기 화면도 받는다. 미리보기 주소는 브랜치·배포마다 바뀌어서 목록 대신 모양으로 확인한다
+// (formflex-git-<브랜치>-ssojunggs-projects.vercel.app, formflex-<배포ID>-ssojunggs-projects.vercel.app). 운영은 위 목록과 정확히 같은 주소만.
+const PREVIEW_ORIGIN = /^https:\/\/formflex-[a-z0-9-]+-ssojunggs-projects\.vercel\.app$/;
+const ALLOW_PREVIEW_ORIGINS = process.env.AWS_LAMBDA_FUNCTION_NAME === 'formflex-dev';
+const isAllowedOrigin = (origin) =>
+  ALLOWED_ORIGINS.includes(origin) || (ALLOW_PREVIEW_ORIGINS && PREVIEW_ORIGIN.test(origin));
+
 const getOrigin = (event) => event.headers?.origin || event.headers?.Origin;
 
 function getCorsHeaders(event) {
@@ -64,7 +71,7 @@ function getCorsHeaders(event) {
     'Access-Control-Allow-Headers': 'Content-Type,Accept,X-Requested-With',
     Vary: 'Origin',
   };
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+  if (origin && isAllowedOrigin(origin)) {
     headers['Access-Control-Allow-Origin'] = origin;
     headers['Access-Control-Allow-Credentials'] = 'true';
   }
@@ -82,7 +89,7 @@ const jsonResponse = (statusCode, body, corsHeaders) => ({
 const STATE_CHANGING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const isForeignOrigin = (method, event) => {
   const origin = getOrigin(event);
-  return STATE_CHANGING.has(method) && origin !== undefined && !ALLOWED_ORIGINS.includes(origin);
+  return STATE_CHANGING.has(method) && origin !== undefined && !isAllowedOrigin(origin);
 };
 
 // 라우트마다 누가 부를 수 있는지 (auth):
